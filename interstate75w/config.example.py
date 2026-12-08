@@ -17,17 +17,17 @@ WIFI_COUNTRY = "GB"  # 2-letter ISO code, e.g. "US", "GB", "DE", "CA"
 # Example: "https://octocat.github.io/christmas-matrix"
 BASE_URL = "https://YOUR_GITHUB_USERNAME.github.io/christmas-matrix"
 
-# Which image file to fetch from BASE_URL:
-#   "matrix.png" -> LED-matrix-tuned brightness (recommended, gentler on power & eyes)
-#   "latest.png" -> full 100% brightness (same as web preview)
-IMAGE_FILENAME = "matrix.png"
+# Use LED-matrix brightness-tuned PNGs ("matrix") or full 100% brightness ("web")
+IMAGE_VARIANT = "matrix"
 
-# How often (in seconds) to check meta.json for a newly generated image.
-# Checking meta.json only downloads ~300 bytes; the PNG is only downloaded when the ID changes.
-# 120 seconds (2 minutes) picks up each 10-minute update promptly with minimal traffic.
-CHECK_INTERVAL_SECONDS = 120
+# How often (in seconds) to rotate to the next Canva Christmas pixel-art frame.
+# 600 seconds = every 10 minutes on the dot, 24/7!
+ROTATE_INTERVAL_SECONDS = 600
 
-# --- Optional HUB75 hardware tuning (leave as None unless test_panels.py shows issues) ---
+# How often (in seconds) to re-check meta.json for newly topped-up Canva designs.
+PLAYLIST_REFRESH_SECONDS = 1800
+
+# --- Optional HUB75 hardware tuning (leave as None unless needed) ---
 # PANEL_TYPE: None (default), "GENERIC", or "FM6126A"
 PANEL_TYPE = None
 

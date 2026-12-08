@@ -1,16 +1,16 @@
 """
-Christmas 128x128 Web Image Display for Pimoroni Interstate 75 W (RP2350).
+Christmas 128x128 Canva Playlist Display for Pimoroni Interstate 75 W (RP2350).
 
 Upload both this file (as main.py) and your configured config.py to the Interstate 75 W
 using Thonny. On power-up it will:
-  1. Immediately show the last cached image from flash (if available)
-  2. Connect to Wi-Fi
-  3. Poll BASE_URL/meta.json every CHECK_INTERVAL_SECONDS
-  4. Whenever a new 10-minute image is published, stream BASE_URL/matrix.png to flash
-     and display it on the 2x2 64x64 (128x128) HUB75 LED matrix
+  1. Immediately display the last cached PNG from flash (if available)
+  2. Connect to Wi-Fi and fetch BASE_URL/meta.json (your Canva 128x128 playlist)
+  3. Rotate to a fresh Christmas pixel-art frame every ROTATE_INTERVAL_SECONDS
+     (default 600s = 10 minutes on the dot, 24/7, independent of GitHub cron jitter)
+  4. Periodically refresh meta.json so newly added Canva designs appear automatically
 
 Onboard button controls:
-  - Button A: Force an immediate refresh right now
+  - Button A: Refresh playlist and skip to the next Canva frame immediately
   - Button B: Toggle display sleep / wake (blank screen at night)
 """
 
@@ -48,7 +48,7 @@ SWITCH_B = getattr(interstate75, "SWITCH_B", getattr(Interstate75, "SWITCH_B", 1
 
 CACHED_PNG = "cached.png"
 TEMP_PNG = "next.png"
-LAST_ID_FILE = "last_id.txt"
+STATE_FILE = "state.json"
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 
@@ -84,7 +84,6 @@ png = pngdec.PNG(display)
 PEN_BLACK = display.create_pen(0, 0, 0)
 PEN_WHITE = display.create_pen(140, 140, 140)
 PEN_RED = display.create_pen(180, 30, 40)
-PEN_GREEN = display.create_pen(30, 160, 60)
 PEN_GOLD = display.create_pen(180, 140, 30)
 
 
@@ -105,7 +104,6 @@ def file_exists(path):
 
 
 def show_status_screen(title, line1="", line2="", color_pen=PEN_GOLD):
-    """Display a minimal status message only when no cached image is available yet."""
     display.set_pen(PEN_BLACK)
     display.clear()
     display.set_pen(color_pen)
@@ -133,18 +131,18 @@ def blank_display():
     i75.update()
 
 
-def load_last_id():
+def load_state():
     try:
-        with open(LAST_ID_FILE, "r") as f:
-            return f.read().strip()
-    except OSError:
-        return ""
+        with open(STATE_FILE, "r") as f:
+            return json.loads(f.read())
+    except Exception:
+        return {"index": 0, "frame_id": "", "sha": ""}
 
 
-def save_last_id(frame_id):
+def save_state(state):
     try:
-        with open(LAST_ID_FILE, "w") as f:
-            f.write(frame_id)
+        with open(STATE_FILE, "w") as f:
+            f.write(json.dumps(state))
     except OSError:
         pass
 
@@ -161,7 +159,6 @@ def connect_wifi(wlan, timeout_s=25):
             pass
 
     wlan.active(True)
-    # Disable Wi-Fi power-saving sleep for more reliable HTTPS downloads
     try:
         wlan.config(pm=0xA11140)
     except Exception:
@@ -189,12 +186,8 @@ def connect_wifi(wlan, timeout_s=25):
 
 
 def _http_get_stream(url, max_redirects=3):
-    """
-    Open an HTTP/HTTPS GET stream with manual redirect handling.
-    Returns (stream_like_object, closer_callable).
-    """
     current_url = url
-    headers = {"User-Agent": "Interstate75W/1.0"}
+    headers = {"User-Agent": "Interstate75W/2.0"}
 
     for _ in range(max_redirects + 1):
         gc.collect()
@@ -238,7 +231,7 @@ def fetch_json(url):
 
 
 def download_png(url, dest_path):
-    """Stream PNG directly to flash in 1KB chunks, verify header, then atomically rename."""
+    """Stream PNG directly to flash in 1KB chunks, verify PNG header, then atomically rename."""
     resp, closer = _http_get_stream(url)
     total = 0
     header_checked = False
@@ -279,7 +272,6 @@ def download_png(url, dest_path):
             pass
         raise ValueError("Downloaded PNG unexpectedly small: " + str(total))
 
-    # Atomic replace on LittleFS/FAT
     try:
         os.remove(dest_path)
     except OSError:
@@ -288,61 +280,97 @@ def download_png(url, dest_path):
     return total
 
 
-def check_and_update(wlan, current_id, force=False, sleeping=False):
-    """Check meta.json and download a new PNG if the frame ID changed."""
+def fetch_playlist(wlan):
     if not connect_wifi(wlan):
-        return current_id
+        return None
+    base = config.BASE_URL.rstrip("/")
+    bust = str(time.ticks_ms())
+    try:
+        set_status_led(0, 20, 35)
+        meta = fetch_json(base + "/meta.json?t=" + bust)
+        set_status_led(0, 0, 0)
+        return meta
+    except Exception as exc:
+        print("Failed to fetch meta.json:", exc)
+        set_status_led(45, 0, 0)
+        time.sleep(0.3)
+        set_status_led(0, 0, 0)
+        return None
+
+
+def show_frame(wlan, meta, state, advance=False, force=False, sleeping=False):
+    if not meta:
+        return state
+    if not connect_wifi(wlan):
+        return state
 
     base = config.BASE_URL.rstrip("/")
-    image_file = getattr(config, "IMAGE_FILENAME", "matrix.png")
-    bust = str(time.ticks_ms())
+    variant = getattr(config, "IMAGE_VARIANT", "matrix")
+    url_key = "web_url" if variant == "web" else "matrix_url"
+    playlist = meta.get("playlist") or []
 
+    if playlist:
+        idx = int(state.get("index", 0)) % len(playlist)
+        if advance and len(playlist) > 1:
+            idx = (idx + 1) % len(playlist)
+        item = playlist[idx]
+        frame_id = str(item.get("id", idx))
+        frame_sha = str(item.get("sha", ""))
+        title = str(item.get("title", frame_id))
+        rel_url = item.get(url_key) or item.get("matrix_url") or "matrix.png"
+    else:
+        idx = 0
+        frame_id = str(meta.get("id", ""))
+        frame_sha = str(meta.get("version", ""))
+        title = str(meta.get("title", "Christmas Art"))
+        rel_url = meta.get(url_key) or "matrix.png"
+
+    same_frame = (
+        (not force)
+        and file_exists(CACHED_PNG)
+        and state.get("frame_id") == frame_id
+        and state.get("sha") == frame_sha
+    )
+    if same_frame:
+        print("Already displaying:", title)
+        return state
+
+    img_url = base + "/" + rel_url.lstrip("/") + "?v=" + (frame_sha or str(time.ticks_ms()))
     try:
-        set_status_led(0, 20, 35)  # Cyan while checking
-        meta = fetch_json(base + "/meta.json?t=" + bust)
-        remote_id = str(meta.get("id", ""))
-        title = str(meta.get("title", ""))
-        print("Remote frame:", remote_id, "-", title)
-
-        needs_download = force or (not file_exists(CACHED_PNG)) or (remote_id and remote_id != current_id)
-        if not needs_download:
-            print("Already showing latest frame.")
-            set_status_led(0, 0, 0)
-            return current_id
-
-        img_url = base + "/" + image_file + "?v=" + (remote_id or bust)
-        print("Downloading:", img_url)
+        set_status_led(0, 25, 35)
+        print("Downloading [", idx + 1, "/", max(1, len(playlist)), "]:", title)
         size = download_png(img_url, CACHED_PNG)
         print("Saved", CACHED_PNG, "(", size, "bytes )")
 
-        if remote_id:
-            save_last_id(remote_id)
-            current_id = remote_id
+        state = {"index": idx, "frame_id": frame_id, "sha": frame_sha}
+        save_state(state)
 
         if not sleeping:
             display_png_file(CACHED_PNG)
 
-        # Quick green flash to indicate successful update
         set_status_led(0, 40, 0)
         time.sleep(0.2)
         set_status_led(0, 0, 0)
-        return current_id
-
+        return state
     except Exception as exc:
-        print("Update failed:", exc)
+        print("Frame download/render failed:", exc)
         set_status_led(45, 0, 0)
         time.sleep(0.4)
         set_status_led(0, 0, 0)
-        return current_id
+        return state
 
 
 def main():
     wlan = network.WLAN(network.STA_IF)
-    current_id = load_last_id()
+    state = load_state()
     sleeping = False
-    check_interval_ms = int(getattr(config, "CHECK_INTERVAL_SECONDS", 120)) * 1000
 
-    # Show cached image immediately on boot if we have one
+    rotate_s = int(getattr(config, "ROTATE_INTERVAL_SECONDS", 600))
+    refresh_s = int(getattr(config, "PLAYLIST_REFRESH_SECONDS", 1800))
+    rotate_ms = rotate_s * 1000
+    refresh_ms = refresh_s * 1000
+
+    # Show cached PNG immediately on boot so the matrix lights up right away
     if file_exists(CACHED_PNG):
         try:
             print("Displaying cached image on boot...")
@@ -353,31 +381,40 @@ def main():
     else:
         show_status_screen("XMAS 128", "Connecting WiFi...", config.WIFI_SSID)
 
-    # First check immediately on boot
-    current_id = check_and_update(wlan, current_id, force=not file_exists(CACHED_PNG), sleeping=sleeping)
+    meta = fetch_playlist(wlan)
+    if meta:
+        # Start on the live clock slot if no saved index yet, otherwise advance cleanly
+        playlist = meta.get("playlist") or []
+        if playlist and not state.get("frame_id"):
+            state["index"] = int(meta.get("active_index", 0)) % len(playlist)
+        state = show_frame(wlan, meta, state, advance=False, force=not file_exists(CACHED_PNG), sleeping=sleeping)
 
     if not file_exists(CACHED_PNG):
         show_status_screen("WAIT...", "Check config.py", "BASE_URL / WiFi", PEN_RED)
 
-    last_check = time.ticks_ms()
+    last_rotate = time.ticks_ms()
+    last_refresh = time.ticks_ms()
     prev_a = False
     prev_b = False
 
-    print("Running main loop. Poll interval:", check_interval_ms // 1000, "s")
-    print("Button A = Refresh now | Button B = Sleep/Wake display")
+    print("Running 24/7 Canva rotation loop. Rotate every", rotate_s, "s | Refresh playlist every", refresh_s, "s")
+    print("Button A = Next frame now | Button B = Sleep/Wake display")
 
     while True:
         now = time.ticks_ms()
 
-        # Poll onboard buttons with edge detection
         btn_a = i75.switch_pressed(SWITCH_A)
         btn_b = i75.switch_pressed(SWITCH_B)
 
         if btn_a and not prev_a:
-            print("Button A pressed -> forcing refresh")
+            print("Button A pressed -> refreshing playlist & advancing frame")
             sleeping = False
-            current_id = check_and_update(wlan, current_id, force=True, sleeping=False)
-            last_check = time.ticks_ms()
+            fresh_meta = fetch_playlist(wlan)
+            if fresh_meta:
+                meta = fresh_meta
+                last_refresh = time.ticks_ms()
+            state = show_frame(wlan, meta, state, advance=True, force=True, sleeping=False)
+            last_rotate = time.ticks_ms()
 
         if btn_b and not prev_b:
             sleeping = not sleeping
@@ -389,14 +426,24 @@ def main():
                 if file_exists(CACHED_PNG):
                     display_png_file(CACHED_PNG)
                 else:
-                    current_id = check_and_update(wlan, current_id, force=True, sleeping=False)
+                    state = show_frame(wlan, meta, state, advance=False, force=True, sleeping=False)
 
         prev_a = btn_a
         prev_b = btn_b
 
-        if time.ticks_diff(now, last_check) >= check_interval_ms:
-            current_id = check_and_update(wlan, current_id, force=False, sleeping=sleeping)
-            last_check = time.ticks_ms()
+        # Periodically refresh meta.json to pick up any newly added Canva frames
+        if time.ticks_diff(now, last_refresh) >= refresh_ms or meta is None:
+            fresh_meta = fetch_playlist(wlan)
+            if fresh_meta:
+                meta = fresh_meta
+            last_refresh = time.ticks_ms()
+
+        # Rotate to the next Canva frame every ROTATE_INTERVAL_SECONDS (exact 10 minutes!)
+        if time.ticks_diff(now, last_rotate) >= rotate_ms:
+            if meta is None:
+                meta = fetch_playlist(wlan)
+            state = show_frame(wlan, meta, state, advance=True, force=False, sleeping=sleeping)
+            last_rotate = time.ticks_ms()
 
         time.sleep(0.1)
 

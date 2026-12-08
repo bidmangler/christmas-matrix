@@ -1,23 +1,23 @@
-name: Generate & Publish Christmas 128x128 Art
+name: Publish Canva Christmas 128x128 Matrix
 
 on:
-  schedule:
-    # Runs every 10 minutes
-    - cron: "*/10 * * * *"
   push:
     branches:
       - main
+  schedule:
+    # Offset away from :00 to keep latest.png/matrix.png fresh alongside 10-min playlist rotation
+    - cron: "7 * * * *"
   workflow_dispatch:
     inputs:
-      scene:
-        description: "Optional procedural scene override (leave blank for random)"
-        required: false
-        default: ""
-        type: string
       brightness:
         description: "LED matrix brightness scale (0.1 - 1.0)"
         required: false
         default: "0.65"
+        type: string
+      rotate_seconds:
+        description: "Rotation interval in seconds (default 600 = 10 minutes)"
+        required: false
+        default: "600"
         type: string
 
 permissions:
@@ -28,7 +28,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  generate-and-publish:
+  build-and-publish:
     runs-on: ubuntu-latest
 
     steps:
@@ -40,25 +40,11 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Restore rolling history from gh-pages (if present)
-        run: |
-          mkdir -p site
-          if git fetch origin gh-pages --depth=1 2>/dev/null; then
-            git archive FETCH_HEAD | tar -x -C site || true
-            echo "Restored previous site state from gh-pages"
-          else
-            echo "No existing gh-pages branch yet; starting fresh"
-          fi
-
-      - name: Generate new 128x128 procedural Christmas pixel art
+      - name: Build 128x128 GitHub Pages site from Canva frames
         env:
           MATRIX_BRIGHTNESS: ${{ inputs.brightness || vars.MATRIX_BRIGHTNESS || '0.65' }}
-        run: |
-          EXTRA_ARGS=""
-          if [ -n "${{ inputs.scene }}" ]; then
-            EXTRA_ARGS="--scene ${{ inputs.scene }}"
-          fi
-          python scripts/generate_christmas_art.py --out site $EXTRA_ARGS
+          ROTATE_SECONDS: ${{ inputs.rotate_seconds || vars.ROTATE_SECONDS || '600' }}
+        run: python scripts/build_site.py --frames canva_frames --out site
 
       - name: Publish site to squashed gh-pages branch
         run: |
@@ -67,6 +53,6 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -m "Update Christmas 128x128 art ($(date -u +%Y-%m-%dT%H:%M:%SZ))"
+          git commit -m "Publish Canva Christmas 128x128 pack ($(date -u +%Y-%m-%dT%H:%M:%SZ))"
           git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
           git push --force origin gh-pages
