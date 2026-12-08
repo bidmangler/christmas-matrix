@@ -1,23 +1,23 @@
 # 🎄 Christmas 128×128 LED Matrix (GitHub Pages + Pimoroni Interstate 75 W)
 
-Automatically generates fresh **128×128 Christmas pixel art once per hour from 09:00 to 19:00 GMT/UTC**, publishes it to **GitHub Pages**, and displays it over Wi-Fi on a **Pimoroni Interstate 75 W (RP2350)** driving four **64×64 HUB75 LED matrix panels** in a **2×2 (128×128)** array.
+Automatically generates fresh **128×128 procedural Christmas pixel art every 10 minutes**, publishes it to **GitHub Pages**, and displays it over Wi-Fi on a **Pimoroni Interstate 75 W (RP2350)** driving four **64×64 HUB75 LED matrix panels** in a **2×2 (128×128)** array.
 
 ## Architecture
 
 1. **GitHub Actions (`.github/workflows/generate-and-deploy.yml`)**
-   - Runs once per hour from **09:00 to 19:00 GMT/UTC** (`0 9-19 * * *` — 11 images/day), on push to `main`, or manually via **Actions → Run workflow**.
-   - Runs `scripts/generate_christmas_art.py` to generate:
+   - Runs every **10 minutes** (`*/10 * * * *`), on push to `main`, or manually via **Actions → Run workflow**.
+   - Runs `scripts/generate_christmas_art.py` (100% Python standard library — zero external dependencies, no API keys required) to generate:
      - `latest.png` — 128×128 full-brightness crisp pixel art for web viewing
      - `matrix.png` — 128×128 LED-matrix-tuned PNG (65% brightness & gentle gamma curve so colors pop without overloading your 5V power supply)
      - `meta.json` — current frame ID, title, timestamp, and rolling 24-frame history
      - `index.html` — live pixel-art preview web page with an LED dot-grid toggle, 2×2 seam preview, and clickable recent-frames gallery
    - Publishes to a single squashed commit on the `gh-pages` branch so the repository never bloats over time.
-   - Works **out-of-the-box with zero API keys** using a built-in 12-scene procedural Christmas pixel-art engine, and automatically upgrades to **AI-generated Christmas pixel art** if you add a `GEMINI_API_KEY` or `OPENAI_API_KEY` repository secret.
+   - Includes **12 handcrafted procedural Christmas scenes** (Starlit Christmas Tree, Cozy Snowy Cabin, Santa's Moonlit Sleigh, Jolly Snowman, Crackling Christmas Hearth, Gingerbread Candy House, Magical Snow Globe, Festive Holly Wreath, North Pole Express, Glowing Winter Lantern, Candy Cane Lane, Silent Night Chapel) with randomized palettes, starfields, aurora, snow, and lighting so every frame is unique.
 
 2. **Pimoroni Interstate 75 W (RP2350) (`interstate75w/`)**
    - `test_panels.py` — 2×2 quadrant calibration pattern to verify wiring, orientation, and RGB color order.
    - `config.example.py` — template for your Wi-Fi credentials and GitHub Pages URL (save on the board as `config.py`).
-   - `main.py` — connects to Wi-Fi, polls `meta.json` every 5 minutes (~300 bytes), streams `matrix.png` directly to flash whenever a new frame is published, and decodes it via `pngdec`.
+   - `main.py` — connects to Wi-Fi, polls `meta.json` every 2 minutes (~300 bytes), streams `matrix.png` directly to flash whenever a new frame is published, and decodes it via `pngdec`.
    - **Button A**: Force an immediate refresh.
    - **Button B**: Toggle display sleep / wake (blank screen at night).
 
@@ -41,20 +41,12 @@ Automatically generates fresh **128×128 Christmas pixel art once per hour from 
    - Matrix PNG: `https://YOUR_USERNAME.github.io/christmas-matrix/matrix.png`
    - Metadata: `https://YOUR_USERNAME.github.io/christmas-matrix/meta.json`
 
-### Enable AI-Generated Pixel Art with Nano Banana (Gemini)
+### Optional: Customize Brightness or Schedule
 
-This project is pre-configured for **Google Nano Banana** (`gemini-3.1-flash-image-preview` / Nano Banana 2, with automatic fallback to `gemini-2.5-flash-image` / Nano Banana, and automatic fallback to the built-in procedural generator if a quota limit or transient error occurs):
+- Under **Settings → Secrets and variables → Actions → Variables**, you can set `MATRIX_BRIGHTNESS` (default `0.65`, range `0.1`–`1.0`).
+- To restrict the 10-minute updates to daytime hours (e.g., 09:00–19:00 GMT/UTC), change the cron in `.github/workflows/generate-and-deploy.yml` from `*/10 * * * *` to `*/10 9-19 * * *`.
 
-1. Create a Gemini API key at **[Google AI Studio](https://aistudio.google.com/apikey)**.
-2. In your GitHub repo, go to **Settings → Secrets and variables → Actions → Secrets → New repository secret**.
-3. Name it **`GEMINI_API_KEY`** and paste your key. *(You can alternatively add `OPENAI_API_KEY` if you prefer OpenAI.)*
-4. *(Optional)* Under **Settings → Secrets and variables → Actions → Variables**, you can customize:
-   - `GEMINI_IMAGE_MODEL` — e.g. `gemini-3.1-flash-image-preview` (Nano Banana 2) or `gemini-2.5-flash-image` (Nano Banana)
-   - `MATRIX_BRIGHTNESS` — default `0.65` (range `0.1`–`1.0`)
-   - `GENERATOR_MODE` — `auto` (default), `gemini`, `openai`, or `procedural`
-5. Go to **Actions → Generate & Publish Christmas 128x128 Art → Run workflow** to generate your first Nano Banana image immediately!
-
-> **Tip on API usage & timing:** Running hourly from 09:00 to 19:00 GMT/UTC generates **11 images per day**. GitHub's cron schedule can occasionally drift by a few minutes during peak load, and the Interstate 75 W checks `meta.json` every 5 minutes so each new image appears automatically shortly after it is published.
+> **Note on GitHub Actions timing:** GitHub's `*/10 * * * *` cron schedule can occasionally drift by a few minutes during peak load. Because the Interstate 75 W checks `meta.json` every 2 minutes, each new image appears automatically shortly after it is published.
 
 ---
 
@@ -62,7 +54,7 @@ This project is pre-configured for **Google Nano Banana** (`gemini-3.1-flash-ima
 
 > **Power Supply Reminder:** Four 64×64 HUB75 panels (16,384 RGB LEDs) draw far more current than a laptop USB port can supply. Always connect a dedicated **5V external power supply** (e.g., 5V 10A+ for a 2×2 array) to the panels / Interstate 75 W screw terminals.
 
-### 2a. Verify Your 2×2 Panel Layout First
+### 2a. Verify Your 2×2 Panel Layout (Optional if Already Tested)
 1. Open `interstate75w/test_panels.py` in **Thonny** and click **Run** (F5).
 2. Confirm the 4 quadrants appear as:
    - **Top-Left**: Red (`1 TL`)
@@ -70,7 +62,6 @@ This project is pre-configured for **Google Nano Banana** (`gemini-3.1-flash-ima
    - **Bottom-Left**: Blue (`3 BL`)
    - **Bottom-Right**: Gold (`4 BR`)
    - All four arrows pointing **UP**.
-3. If colors are swapped or rows look scrambled, note which setting fixes it (`PANEL_TYPE = "FM6126A"`, `STB_INVERT = True`, or `COLOR_ORDER = "RBG"`/`"BGR"`) and set those in `config.py`.
 
 ### 2b. Upload `config.py` and `main.py`
 1. Open `interstate75w/config.example.py` in **Thonny**.

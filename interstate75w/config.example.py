@@ -24,8 +24,8 @@ IMAGE_FILENAME = "matrix.png"
 
 # How often (in seconds) to check meta.json for a newly generated image.
 # Checking meta.json only downloads ~300 bytes; the PNG is only downloaded when the ID changes.
-# 300 seconds (5 minutes) picks up each hourly update (09:00-19:00) promptly with minimal traffic.
-CHECK_INTERVAL_SECONDS = 300
+# 120 seconds (2 minutes) picks up each 10-minute update promptly with minimal traffic.
+CHECK_INTERVAL_SECONDS = 120
 
 # --- Optional HUB75 hardware tuning (leave as None unless test_panels.py shows issues) ---
 # PANEL_TYPE: None (default), "GENERIC", or "FM6126A"

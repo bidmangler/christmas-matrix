@@ -2,23 +2,13 @@ name: Generate & Publish Christmas 128x128 Art
 
 on:
   schedule:
-    # Runs once per hour on the hour from 09:00 to 19:00 UTC/GMT (11 images/day)
-    - cron: "0 9-19 * * *"
+    # Runs every 10 minutes
+    - cron: "*/10 * * * *"
   push:
     branches:
       - main
   workflow_dispatch:
     inputs:
-      mode:
-        description: "Generator mode (auto, gemini, openai, procedural)"
-        required: false
-        default: "auto"
-        type: choice
-        options:
-          - auto
-          - gemini
-          - openai
-          - procedural
       scene:
         description: "Optional procedural scene override (leave blank for random)"
         required: false
@@ -49,10 +39,6 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-          cache: "pip"
-
-      - name: Install dependencies
-        run: pip install -r requirements.txt
 
       - name: Restore rolling history from gh-pages (if present)
         run: |
@@ -64,13 +50,8 @@ jobs:
             echo "No existing gh-pages branch yet; starting fresh"
           fi
 
-      - name: Generate new 128x128 Christmas pixel art
+      - name: Generate new 128x128 procedural Christmas pixel art
         env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          GEMINI_IMAGE_MODEL: ${{ vars.GEMINI_IMAGE_MODEL }}
-          OPENAI_IMAGE_MODEL: ${{ vars.OPENAI_IMAGE_MODEL }}
-          GENERATOR_MODE: ${{ inputs.mode || vars.GENERATOR_MODE || 'auto' }}
           MATRIX_BRIGHTNESS: ${{ inputs.brightness || vars.MATRIX_BRIGHTNESS || '0.65' }}
         run: |
           EXTRA_ARGS=""

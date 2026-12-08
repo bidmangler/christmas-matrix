@@ -6,7 +6,7 @@ using Thonny. On power-up it will:
   1. Immediately show the last cached image from flash (if available)
   2. Connect to Wi-Fi
   3. Poll BASE_URL/meta.json every CHECK_INTERVAL_SECONDS
-  4. Whenever a new hourly image is published, stream BASE_URL/matrix.png to flash
+  4. Whenever a new 10-minute image is published, stream BASE_URL/matrix.png to flash
      and display it on the 2x2 64x64 (128x128) HUB75 LED matrix
 
 Onboard button controls:
@@ -340,7 +340,7 @@ def main():
     wlan = network.WLAN(network.STA_IF)
     current_id = load_last_id()
     sleeping = False
-    check_interval_ms = int(getattr(config, "CHECK_INTERVAL_SECONDS", 300)) * 1000
+    check_interval_ms = int(getattr(config, "CHECK_INTERVAL_SECONDS", 120)) * 1000
 
     # Show cached image immediately on boot if we have one
     if file_exists(CACHED_PNG):

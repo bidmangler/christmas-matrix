@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """
-Christmas 128x128 Pixel Art Generator for Pimoroni Interstate 75 W (2x2 64x64 HUB75).
+Christmas 128x128 Procedural Pixel Art Generator for Pimoroni Interstate 75 W (2x2 64x64 HUB75).
 
-Supports three generation modes:
-  1. Gemini API (when GEMINI_API_KEY is set)
-  2. OpenAI API (when OPENAI_API_KEY is set)
-  3. Built-in procedural 128x128 pixel-art engine (zero dependencies, automatic fallback)
+Zero external dependencies (Python standard library only). Generates 12 distinct
+handcrafted 128x128 Christmas pixel-art scenes with randomized skies, palettes,
+snowfall, and lighting variations.
 
 Outputs into the target site directory (default: ./site):
   - latest.png        : 128x128 full-brightness RGB PNG for web preview
@@ -17,18 +16,13 @@ Outputs into the target site directory (default: ./site):
 from __future__ import annotations
 
 import argparse
-import base64
 import datetime
 import hashlib
-import io
 import json
 import math
 import os
 import random
 import struct
-import sys
-import urllib.error
-import urllib.request
 import zlib
 from pathlib import Path
 from typing import Callable, Optional
@@ -1407,193 +1401,6 @@ PROCEDURAL_SCENES: list[tuple[str, Callable[[PixelCanvas, random.Random], str]]]
     ("silent_night_chapel", scene_star_of_winter),
 ]
 
-AI_PROMPTS: list[tuple[str, str]] = [
-    ("Cozy Snow Cabin", "A cozy snowy log cabin at night with warm glowing golden windows, chimney smoke, decorated pine trees, and falling snow"),
-    ("Starlit Christmas Tree", "A grand decorated Christmas tree glowing with colorful pixel ornaments, golden star topper, and wrapped presents in a snowy village square at night"),
-    ("Santa's Moonlit Sleigh", "Santa Claus in his red sleigh pulled by flying reindeer with Rudolph's glowing red nose soaring across a giant full moon over snowy rooftops"),
-    ("Jolly Snowman", "A cheerful pixel art snowman wearing a black top hat, red striped scarf, and carrot nose surrounded by snow-covered pines and falling snowflakes at night"),
-    ("Crackling Christmas Hearth", "A warm stone fireplace with crackling pixel flames, hung red and green Christmas stockings, evergreen mantel garland, and glowing candles"),
-    ("Gingerbread Candy House", "A whimsical gingerbread house covered in white icing, colorful gumdrops, peppermint swirls, and striped candy canes under a starry night sky"),
-    ("Magical Snow Globe", "An ornate glass snow globe on a wooden base containing a tiny glowing winter village and Christmas tree with swirling snowflakes"),
-    ("Festive Holly Wreath", "A lush evergreen Christmas wreath with bright red holly berries, a big crimson bow, and warm golden fairy lights on a dark wooden door"),
-    ("North Pole Express", "A festive red and gold vintage steam train with glowing windows crossing a snowy stone viaduct under the aurora borealis"),
-    ("Glowing Winter Lantern", "An antique iron lantern hanging from a snowy pine branch casting a warm golden glow on falling snowflakes in a dark winter forest"),
-    ("Santa's Workshop", "Elves' cozy toy workshop at the North Pole with warm glowing windows, snow-covered roof, candy cane signpost, and northern lights"),
-    ("Christmas Market Stall", "A festive wooden Christmas market stall strung with warm fairy lights, selling ornaments and hot cocoa in gentle snowfall at night"),
-    ("Nutcracker Toy Soldier", "A vibrant red and gold wooden nutcracker soldier standing beside glowing presents and a twinkling Christmas tree"),
-    ("Arctic Reindeer Under Aurora", "A majestic reindeer wearing a festive red scarf standing in a snowy pine clearing beneath glowing green and purple northern lights"),
-    ("Winter Penguin Carolers", "Cute pixel art penguins wearing Santa hats and colorful scarves singing by a glowing vintage streetlamp in the snow"),
-    ("Cozy Cat by the Tree", "A cozy orange tabby cat curled up sleeping on a rug in front of twinkling Christmas tree lights and wrapped gifts"),
-    ("Robins on Snowy Holly", "Two plump red-breasted robins perched on a snow-dusted holly branch with bright red berries under a deep twilight sky"),
-    ("Frozen Village Skating Pond", "Tiny bundled-up ice skaters gliding on a frozen pond surrounded by glowing Christmas trees and cozy cottages at night"),
-    ("Stack of Glowing Presents", "A festive pile of brightly wrapped Christmas gifts with gold and red ribbons glowing softly beside twinkling fairy lights"),
-    ("Polar Bear in a Santa Hat", "A friendly white polar bear wearing a red Santa hat and scarf watching colorful northern lights over icy snowdrifts"),
-    ("Snowy Red Barn", "A classic red wooden barn with a giant glowing Christmas wreath on the loft door in a peaceful snow-covered meadow at night"),
-    ("Steaming Mug of Hot Cocoa", "A festive red mug of hot cocoa topped with melting marshmallows, a peppermint candy cane, and rising steam beside glowing tree lights"),
-    ("Christmas Bell & Pine", "Twin gleaming golden Christmas bells tied with a crimson velvet ribbon and evergreen pine sprigs against a starry midnight background"),
-    ("Toy Train Around the Tree", "A charming miniature red and green toy train chugging in a circle around wrapped gifts beneath a glowing Christmas tree"),
-    ("Snowy Owl on Pine", "A majestic white snowy owl perched on a frost-covered evergreen branch illuminated by a glowing crescent moon and gentle snowfall"),
-    ("Elves Wrapping Gifts", "Two cheerful Christmas elves in green hats wrapping colorful presents at a cozy candlelit wooden workbench"),
-    ("Gingerbread Man Parade", "Smiling frosted gingerbread cookies with colorful gumdrop buttons standing in front of candy canes and starry night lights"),
-    ("Candlelit Church Window", "A glowing Gothic snowy village chapel at midnight with warm amber stained glass windows and a radiant Christmas star overhead"),
-    ("Sledding Down Pine Hill", "A wooden red toboggan parked on a moonlit snowy hill overlooking a twinkling Christmas village in the valley below"),
-    ("North Pole Lighthouse", "A red-and-white striped snowy lighthouse beaming warm golden light across frozen waters under a starry Christmas sky"),
-    ("Fox in Winter Snow", "A cute bright orange fox wearing a tiny green knit scarf sitting in fresh snow under a glowing streetlamp"),
-    ("Festive Cookie Plate for Santa", "A cozy plate of decorated Christmas tree cookies and a glass of milk on a wooden table illuminated by fireplace glow"),
-]
-
-AI_STYLE_ACCENTS: list[str] = [
-    "classic 16-bit SNES holiday RPG pixel art aesthetic",
-    "cozy modern indie pixel art style with warm glowing highlights",
-    "nostalgic Game Boy Advance festive pixel illustration with rich shading",
-    "crisp arcade-era holiday pixel art with bold jewel-tone colors",
-]
-
-
-def postprocess_ai_image(image_bytes: bytes, brightness: float) -> tuple[bytes, bytes]:
-    """Resize an AI-generated image cleanly to 128x128 pixel art + LED-matrix version."""
-    from PIL import Image, ImageEnhance, ImageFilter
-
-    img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
-    # Center-crop to square
-    w, h = img.size
-    side = min(w, h)
-    left = (w - side) // 2
-    top = (h - side) // 2
-    img = img.crop((left, top, left + side, top + side))
-
-    # Downscale to 128x128 with crisp resampling + gentle sharpen + pixel-art palette feel
-    img = img.resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS)
-    img = img.filter(ImageFilter.UnsharpMask(radius=0.8, percent=135, threshold=2))
-    img = ImageEnhance.Color(img).enhance(1.18)
-    img = ImageEnhance.Contrast(img).enhance(1.08)
-
-    # Quantize to 64 rich colors and convert back to RGB for authentic crisp pixel art
-    img_pixel = img.quantize(colors=64, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).convert("RGB")
-
-    # Save full-brightness PNG for web preview
-    web_buf = io.BytesIO()
-    img_pixel.save(web_buf, format="PNG", optimize=True)
-    web_png = web_buf.getvalue()
-
-    # Build LED-matrix brightness/gamma adjusted PNG
-    brightness = max(0.1, min(1.0, brightness))
-    lut = [clamp(((i / 255.0) ** 1.15) * 255.0 * brightness) for i in range(256)]
-    matrix_img = img_pixel.point(lut * 3)
-    mat_buf = io.BytesIO()
-    matrix_img.save(mat_buf, format="PNG", optimize=True)
-    matrix_png = mat_buf.getvalue()
-
-    return web_png, matrix_png
-
-
-def generate_via_gemini(
-    title: str,
-    subject: str,
-    api_key: str,
-    brightness: float,
-    rng: random.Random,
-) -> tuple[bytes, bytes, str]:
-    configured = os.environ.get("GEMINI_IMAGE_MODEL", "").strip()
-    # Nano Banana 2 (gemini-3.1-flash-image-preview) -> Nano Banana (gemini-2.5-flash-image)
-    models_to_try = [configured] if configured else [
-        "gemini-3.1-flash-image-preview",
-        "gemini-2.5-flash-image",
-    ]
-
-    style_accent = rng.choice(AI_STYLE_ACCENTS)
-    prompt = (
-        f"Create a crisp 128x128-style {style_accent} illustration of: {subject}. "
-        "Designed specifically for a 128x128 square RGB LED matrix display: "
-        "bold readable pixel silhouettes, vibrant festive reds/greens/golds, rich dark night background "
-        "for high LED contrast (avoid large washed-out white areas), centered full-bleed square composition, "
-        "strictly no text, no letters, no watermark, no border or frame."
-    )
-
-    last_err: Optional[Exception] = None
-    for model in models_to_try:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-        payload = json.dumps(
-            {
-                "contents": [{"parts": [{"text": prompt}]}],
-                "generationConfig": {
-                    "responseModalities": ["IMAGE"],
-                    "imageConfig": {"aspectRatio": "1:1"},
-                },
-            }
-        ).encode("utf-8")
-
-        req = urllib.request.Request(
-            url,
-            data=payload,
-            headers={
-                "Content-Type": "application/json",
-                "x-goog-api-key": api_key,
-            },
-            method="POST",
-        )
-        try:
-            with urllib.request.urlopen(req, timeout=90) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-
-            for cand in data.get("candidates", []):
-                for part in cand.get("content", {}).get("parts", []):
-                    inline = part.get("inlineData") or part.get("inline_data")
-                    if inline and inline.get("data"):
-                        raw_bytes = base64.b64decode(inline["data"])
-                        web_png, mat_png = postprocess_ai_image(raw_bytes, brightness)
-                        label = "Nano Banana 2" if "3.1" in model else "Nano Banana"
-                        return web_png, mat_png, f"{label} ({model})"
-
-            last_err = RuntimeError(f"Model {model} returned no inline image data: {str(data)[:240]}")
-        except Exception as exc:
-            print(f"[warn] Gemini model '{model}' failed: {exc}", file=sys.stderr)
-            last_err = exc
-
-    raise RuntimeError(f"All Gemini Nano Banana models failed: {last_err}")
-
-
-def generate_via_openai(title: str, subject: str, api_key: str, brightness: float) -> tuple[bytes, bytes, str]:
-    model = os.environ.get("OPENAI_IMAGE_MODEL", "gpt-image-1").strip() or "gpt-image-1"
-    prompt = (
-        f"Crisp 16-bit retro pixel art illustration of {subject}. "
-        "Designed for a 128x128 RGB LED matrix display: clean bold pixel shapes, "
-        "vibrant festive Christmas colors, dark high-contrast background, centered composition, no text, no border."
-    )
-    url = "https://api.openai.com/v1/images/generations"
-    body: dict[str, object] = {
-        "model": model,
-        "prompt": prompt,
-        "size": "1024x1024",
-        "n": 1,
-    }
-    if model.startswith("dall-e"):
-        body["response_format"] = "b64_json"
-
-    req = urllib.request.Request(
-        url,
-        data=json.dumps(body).encode("utf-8"),
-        headers={
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {api_key}",
-        },
-        method="POST",
-    )
-    with urllib.request.urlopen(req, timeout=90) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
-
-    item = data["data"][0]
-    if "b64_json" in item:
-        raw_bytes = base64.b64decode(item["b64_json"])
-    elif "url" in item:
-        with urllib.request.urlopen(item["url"], timeout=60) as img_resp:
-            raw_bytes = img_resp.read()
-    else:
-        raise RuntimeError("OpenAI response did not include image data")
-
-    web_png, mat_png = postprocess_ai_image(raw_bytes, brightness)
-    return web_png, mat_png, f"openai ({model})"
-
 
 def generate_procedural(
     scene_name: Optional[str],
@@ -1845,7 +1652,7 @@ def build_index_html(meta: dict) -> str:
 <body>
   <header>
     <h1>🎄 Christmas 128×128 Matrix</h1>
-    <p class="subtitle">Auto-generated 128×128 pixel art hourly (09:00–19:00 GMT/UTC) for Pimoroni Interstate 75 W (2×2 64×64 HUB75)</p>
+    <p class="subtitle">Auto-generated 128×128 procedural pixel art every 10 minutes for Pimoroni Interstate 75 W (2×2 64×64 HUB75)</p>
   </header>
 
   <main class="main-card">
@@ -1979,14 +1786,8 @@ def build_index_html(meta: dict) -> str:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Generate 128x128 Christmas pixel art for Interstate 75 W.")
+    parser = argparse.ArgumentParser(description="Generate 128x128 procedural Christmas pixel art for Interstate 75 W.")
     parser.add_argument("--out", default="site", help="Output site directory (default: site)")
-    parser.add_argument(
-        "--mode",
-        default=os.environ.get("GENERATOR_MODE", "auto"),
-        choices=["auto", "gemini", "openai", "procedural"],
-        help="Generation backend (default: auto)",
-    )
     parser.add_argument("--scene", default=None, help="Optional procedural scene key override")
     parser.add_argument(
         "--brightness",
@@ -2014,52 +1815,13 @@ def main() -> int:
         except Exception:
             pass
 
-    gemini_key = os.environ.get("GEMINI_API_KEY", "").strip()
-    openai_key = os.environ.get("OPENAI_API_KEY", "").strip()
-
-    web_png: Optional[bytes] = None
-    mat_png: Optional[bytes] = None
-    title = ""
-    scene_key = ""
+    web_png, mat_png, title, scene_key = generate_procedural(
+        scene_name=args.scene,
+        last_scene=last_scene,
+        brightness=args.brightness,
+        seed=args.seed,
+    )
     generator_name = "procedural"
-
-    # Choose AI prompt (avoid repeating previous title)
-    rng = random.Random(args.seed)
-    ai_candidates = [p for p in AI_PROMPTS if p[0] != last_scene] or AI_PROMPTS
-    ai_title, ai_subject = rng.choice(ai_candidates)
-
-    if args.mode in ("auto", "gemini") and gemini_key and not args.scene:
-        try:
-            web_png, mat_png, generator_name = generate_via_gemini(
-                ai_title, ai_subject, gemini_key, args.brightness, rng
-            )
-            title = ai_title
-            scene_key = ai_title
-        except Exception as exc:
-            print(f"[warn] Gemini generation failed ({exc}); falling back...", file=sys.stderr)
-            if args.mode == "gemini":
-                raise
-
-    if web_png is None and args.mode in ("auto", "openai") and openai_key and not args.scene:
-        try:
-            web_png, mat_png, generator_name = generate_via_openai(ai_title, ai_subject, openai_key, args.brightness)
-            title = ai_title
-            scene_key = ai_title
-        except Exception as exc:
-            print(f"[warn] OpenAI generation failed ({exc}); falling back...", file=sys.stderr)
-            if args.mode == "openai":
-                raise
-
-    if web_png is None:
-        web_png, mat_png, title, scene_key = generate_procedural(
-            scene_name=args.scene,
-            last_scene=last_scene,
-            brightness=args.brightness,
-            seed=args.seed,
-        )
-        generator_name = "procedural"
-
-    assert web_png is not None and mat_png is not None
 
     now = datetime.datetime.now(datetime.timezone.utc)
     timestamp_utc = now.strftime("%Y-%m-%dT%H:%M:%SZ")
