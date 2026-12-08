@@ -1,11 +1,11 @@
 # 🎄 Christmas 128×128 LED Matrix (GitHub Pages + Pimoroni Interstate 75 W)
 
-Automatically generates fresh **128×128 Christmas pixel art every 15 minutes**, publishes it to **GitHub Pages**, and displays it over Wi-Fi on a **Pimoroni Interstate 75 W (RP2350)** driving four **64×64 HUB75 LED matrix panels** in a **2×2 (128×128)** array.
+Automatically generates fresh **128×128 Christmas pixel art once per hour from 09:00 to 19:00 GMT/UTC**, publishes it to **GitHub Pages**, and displays it over Wi-Fi on a **Pimoroni Interstate 75 W (RP2350)** driving four **64×64 HUB75 LED matrix panels** in a **2×2 (128×128)** array.
 
 ## Architecture
 
 1. **GitHub Actions (`.github/workflows/generate-and-deploy.yml`)**
-   - Runs every 15 minutes (`*/15 * * * *`), on push to `main`, or manually via **Actions → Run workflow**.
+   - Runs once per hour from **09:00 to 19:00 GMT/UTC** (`0 9-19 * * *` — 11 images/day), on push to `main`, or manually via **Actions → Run workflow**.
    - Runs `scripts/generate_christmas_art.py` to generate:
      - `latest.png` — 128×128 full-brightness crisp pixel art for web viewing
      - `matrix.png` — 128×128 LED-matrix-tuned PNG (65% brightness & gentle gamma curve so colors pop without overloading your 5V power supply)
@@ -17,7 +17,7 @@ Automatically generates fresh **128×128 Christmas pixel art every 15 minutes**,
 2. **Pimoroni Interstate 75 W (RP2350) (`interstate75w/`)**
    - `test_panels.py` — 2×2 quadrant calibration pattern to verify wiring, orientation, and RGB color order.
    - `config.example.py` — template for your Wi-Fi credentials and GitHub Pages URL (save on the board as `config.py`).
-   - `main.py` — connects to Wi-Fi, polls `meta.json` every 3 minutes (~300 bytes), streams `matrix.png` directly to flash whenever a new frame is published, and decodes it via `pngdec`.
+   - `main.py` — connects to Wi-Fi, polls `meta.json` every 5 minutes (~300 bytes), streams `matrix.png` directly to flash whenever a new frame is published, and decodes it via `pngdec`.
    - **Button A**: Force an immediate refresh.
    - **Button B**: Toggle display sleep / wake (blank screen at night).
 
@@ -54,9 +54,7 @@ This project is pre-configured for **Google Nano Banana** (`gemini-3.1-flash-ima
    - `GENERATOR_MODE` — `auto` (default), `gemini`, `openai`, or `procedural`
 5. Go to **Actions → Generate & Publish Christmas 128x128 Art → Run workflow** to generate your first Nano Banana image immediately!
 
-> **Tip on API usage:** Running every 15 minutes generates 96 images per day. Check your Google AI Studio billing/rate limits, or adjust the cron expression in `.github/workflows/generate-and-deploy.yml` (e.g., `*/30 * * * *` for every 30 minutes) if you want fewer daily API calls.
-
-> **Note on GitHub Actions timing:** GitHub's `*/15 * * * *` cron schedule can occasionally drift by a few minutes during peak GitHub load. Because the Interstate 75 W checks `meta.json` every 3 minutes, new images appear automatically shortly after each run finishes.
+> **Tip on API usage & timing:** Running hourly from 09:00 to 19:00 GMT/UTC generates **11 images per day**. GitHub's cron schedule can occasionally drift by a few minutes during peak load, and the Interstate 75 W checks `meta.json` every 5 minutes so each new image appears automatically shortly after it is published.
 
 ---
 

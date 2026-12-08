@@ -1845,7 +1845,7 @@ def build_index_html(meta: dict) -> str:
 <body>
   <header>
     <h1>🎄 Christmas 128×128 Matrix</h1>
-    <p class="subtitle">Auto-generated 128×128 pixel art every 15 minutes for Pimoroni Interstate 75 W (2×2 64×64 HUB75)</p>
+    <p class="subtitle">Auto-generated 128×128 pixel art hourly (09:00–19:00 GMT/UTC) for Pimoroni Interstate 75 W (2×2 64×64 HUB75)</p>
   </header>
 
   <main class="main-card">

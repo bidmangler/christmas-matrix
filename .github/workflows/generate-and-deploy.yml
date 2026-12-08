@@ -2,8 +2,8 @@ name: Generate & Publish Christmas 128x128 Art
 
 on:
   schedule:
-    # Runs every 15 minutes
-    - cron: "*/15 * * * *"
+    # Runs once per hour on the hour from 09:00 to 19:00 UTC/GMT (11 images/day)
+    - cron: "0 9-19 * * *"
   push:
     branches:
       - main
