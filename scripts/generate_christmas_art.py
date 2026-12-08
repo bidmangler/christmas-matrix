@@ -1424,6 +1424,29 @@ AI_PROMPTS: list[tuple[str, str]] = [
     ("Arctic Reindeer Under Aurora", "A majestic reindeer wearing a festive red scarf standing in a snowy pine clearing beneath glowing green and purple northern lights"),
     ("Winter Penguin Carolers", "Cute pixel art penguins wearing Santa hats and colorful scarves singing by a glowing vintage streetlamp in the snow"),
     ("Cozy Cat by the Tree", "A cozy orange tabby cat curled up sleeping on a rug in front of twinkling Christmas tree lights and wrapped gifts"),
+    ("Robins on Snowy Holly", "Two plump red-breasted robins perched on a snow-dusted holly branch with bright red berries under a deep twilight sky"),
+    ("Frozen Village Skating Pond", "Tiny bundled-up ice skaters gliding on a frozen pond surrounded by glowing Christmas trees and cozy cottages at night"),
+    ("Stack of Glowing Presents", "A festive pile of brightly wrapped Christmas gifts with gold and red ribbons glowing softly beside twinkling fairy lights"),
+    ("Polar Bear in a Santa Hat", "A friendly white polar bear wearing a red Santa hat and scarf watching colorful northern lights over icy snowdrifts"),
+    ("Snowy Red Barn", "A classic red wooden barn with a giant glowing Christmas wreath on the loft door in a peaceful snow-covered meadow at night"),
+    ("Steaming Mug of Hot Cocoa", "A festive red mug of hot cocoa topped with melting marshmallows, a peppermint candy cane, and rising steam beside glowing tree lights"),
+    ("Christmas Bell & Pine", "Twin gleaming golden Christmas bells tied with a crimson velvet ribbon and evergreen pine sprigs against a starry midnight background"),
+    ("Toy Train Around the Tree", "A charming miniature red and green toy train chugging in a circle around wrapped gifts beneath a glowing Christmas tree"),
+    ("Snowy Owl on Pine", "A majestic white snowy owl perched on a frost-covered evergreen branch illuminated by a glowing crescent moon and gentle snowfall"),
+    ("Elves Wrapping Gifts", "Two cheerful Christmas elves in green hats wrapping colorful presents at a cozy candlelit wooden workbench"),
+    ("Gingerbread Man Parade", "Smiling frosted gingerbread cookies with colorful gumdrop buttons standing in front of candy canes and starry night lights"),
+    ("Candlelit Church Window", "A glowing Gothic snowy village chapel at midnight with warm amber stained glass windows and a radiant Christmas star overhead"),
+    ("Sledding Down Pine Hill", "A wooden red toboggan parked on a moonlit snowy hill overlooking a twinkling Christmas village in the valley below"),
+    ("North Pole Lighthouse", "A red-and-white striped snowy lighthouse beaming warm golden light across frozen waters under a starry Christmas sky"),
+    ("Fox in Winter Snow", "A cute bright orange fox wearing a tiny green knit scarf sitting in fresh snow under a glowing streetlamp"),
+    ("Festive Cookie Plate for Santa", "A cozy plate of decorated Christmas tree cookies and a glass of milk on a wooden table illuminated by fireplace glow"),
+]
+
+AI_STYLE_ACCENTS: list[str] = [
+    "classic 16-bit SNES holiday RPG pixel art aesthetic",
+    "cozy modern indie pixel art style with warm glowing highlights",
+    "nostalgic Game Boy Advance festive pixel illustration with rich shading",
+    "crisp arcade-era holiday pixel art with bold jewel-tone colors",
 ]
 
 
@@ -1464,46 +1487,70 @@ def postprocess_ai_image(image_bytes: bytes, brightness: float) -> tuple[bytes, 
     return web_png, matrix_png
 
 
-def generate_via_gemini(title: str, subject: str, api_key: str, brightness: float) -> tuple[bytes, bytes, str]:
-    model = os.environ.get("GEMINI_IMAGE_MODEL", "gemini-2.5-flash-image").strip() or "gemini-2.5-flash-image"
+def generate_via_gemini(
+    title: str,
+    subject: str,
+    api_key: str,
+    brightness: float,
+    rng: random.Random,
+) -> tuple[bytes, bytes, str]:
+    configured = os.environ.get("GEMINI_IMAGE_MODEL", "").strip()
+    # Nano Banana 2 (gemini-3.1-flash-image-preview) -> Nano Banana (gemini-2.5-flash-image)
+    models_to_try = [configured] if configured else [
+        "gemini-3.1-flash-image-preview",
+        "gemini-2.5-flash-image",
+    ]
+
+    style_accent = rng.choice(AI_STYLE_ACCENTS)
     prompt = (
-        f"Crisp 16-bit retro pixel art illustration of {subject}. "
+        f"Create a crisp 128x128-style {style_accent} illustration of: {subject}. "
         "Designed specifically for a 128x128 square RGB LED matrix display: "
-        "clean bold pixel shapes, vibrant festive colors, rich dark night background for strong contrast, "
-        "centered composition, no text, no watermark, no frame, square 1:1 aspect ratio."
+        "bold readable pixel silhouettes, vibrant festive reds/greens/golds, rich dark night background "
+        "for high LED contrast (avoid large washed-out white areas), centered full-bleed square composition, "
+        "strictly no text, no letters, no watermark, no border or frame."
     )
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-    payload = json.dumps(
-        {
-            "contents": [{"parts": [{"text": prompt}]}],
-            "generationConfig": {
-                "responseModalities": ["IMAGE"],
-                "imageConfig": {"aspectRatio": "1:1"},
+
+    last_err: Optional[Exception] = None
+    for model in models_to_try:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+        payload = json.dumps(
+            {
+                "contents": [{"parts": [{"text": prompt}]}],
+                "generationConfig": {
+                    "responseModalities": ["IMAGE"],
+                    "imageConfig": {"aspectRatio": "1:1"},
+                },
+            }
+        ).encode("utf-8")
+
+        req = urllib.request.Request(
+            url,
+            data=payload,
+            headers={
+                "Content-Type": "application/json",
+                "x-goog-api-key": api_key,
             },
-        }
-    ).encode("utf-8")
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=90) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
 
-    req = urllib.request.Request(
-        url,
-        data=payload,
-        headers={
-            "Content-Type": "application/json",
-            "x-goog-api-key": api_key,
-        },
-        method="POST",
-    )
-    with urllib.request.urlopen(req, timeout=90) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
+            for cand in data.get("candidates", []):
+                for part in cand.get("content", {}).get("parts", []):
+                    inline = part.get("inlineData") or part.get("inline_data")
+                    if inline and inline.get("data"):
+                        raw_bytes = base64.b64decode(inline["data"])
+                        web_png, mat_png = postprocess_ai_image(raw_bytes, brightness)
+                        label = "Nano Banana 2" if "3.1" in model else "Nano Banana"
+                        return web_png, mat_png, f"{label} ({model})"
 
-    for cand in data.get("candidates", []):
-        for part in cand.get("content", {}).get("parts", []):
-            inline = part.get("inlineData") or part.get("inline_data")
-            if inline and inline.get("data"):
-                raw_bytes = base64.b64decode(inline["data"])
-                web_png, mat_png = postprocess_ai_image(raw_bytes, brightness)
-                return web_png, mat_png, f"gemini ({model})"
+            last_err = RuntimeError(f"Model {model} returned no inline image data: {str(data)[:240]}")
+        except Exception as exc:
+            print(f"[warn] Gemini model '{model}' failed: {exc}", file=sys.stderr)
+            last_err = exc
 
-    raise RuntimeError(f"Gemini response did not include inline image data: {str(data)[:300]}")
+    raise RuntimeError(f"All Gemini Nano Banana models failed: {last_err}")
 
 
 def generate_via_openai(title: str, subject: str, api_key: str, brightness: float) -> tuple[bytes, bytes, str]:
@@ -1983,7 +2030,9 @@ def main() -> int:
 
     if args.mode in ("auto", "gemini") and gemini_key and not args.scene:
         try:
-            web_png, mat_png, generator_name = generate_via_gemini(ai_title, ai_subject, gemini_key, args.brightness)
+            web_png, mat_png, generator_name = generate_via_gemini(
+                ai_title, ai_subject, gemini_key, args.brightness, rng
+            )
             title = ai_title
             scene_key = ai_title
         except Exception as exc:

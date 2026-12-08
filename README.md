@@ -41,18 +41,20 @@ Automatically generates fresh **128×128 Christmas pixel art every 15 minutes**,
    - Matrix PNG: `https://YOUR_USERNAME.github.io/christmas-matrix/matrix.png`
    - Metadata: `https://YOUR_USERNAME.github.io/christmas-matrix/meta.json`
 
-### Optional: Enable AI-Generated Pixel Art
+### Enable AI-Generated Pixel Art with Nano Banana (Gemini)
 
-By default, the workflow uses the built-in 12-scene procedural pixel-art engine (100% free, no API key required). To use AI-generated Christmas pixel art (with automatic fallback to procedural if an API call ever fails):
+This project is pre-configured for **Google Nano Banana** (`gemini-3.1-flash-image-preview` / Nano Banana 2, with automatic fallback to `gemini-2.5-flash-image` / Nano Banana, and automatic fallback to the built-in procedural generator if a quota limit or transient error occurs):
 
-1. Go to **Settings → Secrets and variables → Actions → Secrets**.
-2. Add **either** (or both):
-   - `GEMINI_API_KEY` (uses `gemini-2.5-flash-image` by default)
-   - `OPENAI_API_KEY` (uses `gpt-image-1` by default)
-3. *(Optional)* Under **Settings → Secrets and variables → Actions → Variables**, you can also set:
-   - `MATRIX_BRIGHTNESS` (default `0.65`, range `0.1`–`1.0`)
-   - `GEMINI_IMAGE_MODEL` or `OPENAI_IMAGE_MODEL`
-   - `GENERATOR_MODE` (`auto`, `gemini`, `openai`, or `procedural`)
+1. Create a Gemini API key at **[Google AI Studio](https://aistudio.google.com/apikey)**.
+2. In your GitHub repo, go to **Settings → Secrets and variables → Actions → Secrets → New repository secret**.
+3. Name it **`GEMINI_API_KEY`** and paste your key. *(You can alternatively add `OPENAI_API_KEY` if you prefer OpenAI.)*
+4. *(Optional)* Under **Settings → Secrets and variables → Actions → Variables**, you can customize:
+   - `GEMINI_IMAGE_MODEL` — e.g. `gemini-3.1-flash-image-preview` (Nano Banana 2) or `gemini-2.5-flash-image` (Nano Banana)
+   - `MATRIX_BRIGHTNESS` — default `0.65` (range `0.1`–`1.0`)
+   - `GENERATOR_MODE` — `auto` (default), `gemini`, `openai`, or `procedural`
+5. Go to **Actions → Generate & Publish Christmas 128x128 Art → Run workflow** to generate your first Nano Banana image immediately!
+
+> **Tip on API usage:** Running every 15 minutes generates 96 images per day. Check your Google AI Studio billing/rate limits, or adjust the cron expression in `.github/workflows/generate-and-deploy.yml` (e.g., `*/30 * * * *` for every 30 minutes) if you want fewer daily API calls.
 
 > **Note on GitHub Actions timing:** GitHub's `*/15 * * * *` cron schedule can occasionally drift by a few minutes during peak GitHub load. Because the Interstate 75 W checks `meta.json` every 3 minutes, new images appear automatically shortly after each run finishes.
 
