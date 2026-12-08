@@ -3,7 +3,7 @@ name: Generate & Publish Christmas 128x128 Art
 on:
   schedule:
     # Runs every 10 minutes
-    - cron: "*/10 * * * *"
+    - cron: "4,14,24,34,44,54 * * * *"
   push:
     branches:
       - main
