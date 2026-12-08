@@ -1,0 +1,9 @@
+# Local generated preview output (published via gh-pages branch)
+site/
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+
+# Never commit real Wi-Fi credentials from the Interstate 75 W config
+interstate75w/config.py

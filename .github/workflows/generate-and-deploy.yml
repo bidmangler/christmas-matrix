@@ -1,0 +1,91 @@
+name: Generate & Publish Christmas 128x128 Art
+
+on:
+  schedule:
+    # Runs every 15 minutes
+    - cron: "*/15 * * * *"
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Generator mode (auto, gemini, openai, procedural)"
+        required: false
+        default: "auto"
+        type: choice
+        options:
+          - auto
+          - gemini
+          - openai
+          - procedural
+      scene:
+        description: "Optional procedural scene override (leave blank for random)"
+        required: false
+        default: ""
+        type: string
+      brightness:
+        description: "LED matrix brightness scale (0.1 - 1.0)"
+        required: false
+        default: "0.65"
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: christmas-matrix-pages
+  cancel-in-progress: false
+
+jobs:
+  generate-and-publish:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Restore rolling history from gh-pages (if present)
+        run: |
+          mkdir -p site
+          if git fetch origin gh-pages --depth=1 2>/dev/null; then
+            git archive FETCH_HEAD | tar -x -C site || true
+            echo "Restored previous site state from gh-pages"
+          else
+            echo "No existing gh-pages branch yet; starting fresh"
+          fi
+
+      - name: Generate new 128x128 Christmas pixel art
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GEMINI_IMAGE_MODEL: ${{ vars.GEMINI_IMAGE_MODEL }}
+          OPENAI_IMAGE_MODEL: ${{ vars.OPENAI_IMAGE_MODEL }}
+          GENERATOR_MODE: ${{ inputs.mode || vars.GENERATOR_MODE || 'auto' }}
+          MATRIX_BRIGHTNESS: ${{ inputs.brightness || vars.MATRIX_BRIGHTNESS || '0.65' }}
+        run: |
+          EXTRA_ARGS=""
+          if [ -n "${{ inputs.scene }}" ]; then
+            EXTRA_ARGS="--scene ${{ inputs.scene }}"
+          fi
+          python scripts/generate_christmas_art.py --out site $EXTRA_ARGS
+
+      - name: Publish site to squashed gh-pages branch
+        run: |
+          cd site
+          git init -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Update Christmas 128x128 art ($(date -u +%Y-%m-%dT%H:%M:%SZ))"
+          git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
+          git push --force origin gh-pages
