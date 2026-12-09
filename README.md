@@ -1,11 +1,15 @@
 # 🎄 Christmas 128×128 LED Matrix (Canva + GitHub Pages + Pimoroni Interstate 75 W)
 
-Publishes a curated **12-design Canva 128×128 Christmas pixel-art pack** to **GitHub Pages**, and rotates through them **every 10 minutes on the dot, 24/7** over Wi-Fi on a **Pimoroni Interstate 75 W (RP2350)** driving four **64×64 HUB75 LED matrix panels** in a **2×2 (128×128)** array.
+Publishes a curated **36-design Canva 128×128 Christmas pixel-art pack** (6 hours of variety) to **GitHub Pages**, and rotates through them **every 10 minutes on the dot, 24/7** over Wi-Fi on a **Pimoroni Interstate 75 W (RP2350)** driving four **64×64 HUB75 LED matrix panels** in a **2×2 (128×128)** array.
 
 ## How It Works
 
+<p align="center">
+  <img src="docs/system-infographic.png" alt="How the Christmas 128×128 LED Matrix Works" width="520" />
+</p>
+
 1. **Canva Pixel-Art Pack (`canva_frames/`)**
-   - All 12 square 16-bit Christmas pixel-art designs live in your Canva folder **`Christmas Matrix 128x128`** and are exported directly at `128×128` lossless RGB PNG into `canva_frames/`.
+   - All 36 square 16-bit Christmas pixel-art designs live in your Canva folder **`Christmas Matrix 128x128`** and are exported directly at `128×128` lossless RGB PNG into `canva_frames/`.
    - **Easy top-ups anytime**: Ask Antigravity to generate more designs in Canva (or drop your own square designs into your **`Christmas Matrix 128x128`** Canva folder and ask to sync it), commit, and push — both the webpage and your Interstate 75 W pick up the new frames automatically!
 
 2. **GitHub Actions & GitHub Pages (`.github/workflows/generate-and-deploy.yml`)**
