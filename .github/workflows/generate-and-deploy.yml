@@ -5,19 +5,19 @@ on:
     branches:
       - main
   schedule:
-    # Offset away from :00 to keep latest.png/matrix.png fresh alongside 10-min playlist rotation
+    # Offset away from :00 to keep latest.png/matrix.png fresh alongside 5-min playlist rotation
     - cron: "7 * * * *"
   workflow_dispatch:
     inputs:
       brightness:
         description: "LED matrix brightness scale (0.1 - 1.0)"
         required: false
-        default: "0.65"
+        default: "1.0"
         type: string
       rotate_seconds:
-        description: "Rotation interval in seconds (default 600 = 10 minutes)"
+        description: "Rotation interval in seconds (default 300 = 5 minutes)"
         required: false
-        default: "600"
+        default: "300"
         type: string
 
 permissions:
@@ -42,8 +42,8 @@ jobs:
 
       - name: Build 128x128 GitHub Pages site from Canva frames
         env:
-          MATRIX_BRIGHTNESS: ${{ inputs.brightness || vars.MATRIX_BRIGHTNESS || '0.65' }}
-          ROTATE_SECONDS: ${{ inputs.rotate_seconds || vars.ROTATE_SECONDS || '600' }}
+          MATRIX_BRIGHTNESS: ${{ inputs.brightness || vars.MATRIX_BRIGHTNESS || '1.0' }}
+          ROTATE_SECONDS: ${{ inputs.rotate_seconds || vars.ROTATE_SECONDS || '300' }}
         run: python scripts/build_site.py --frames canva_frames --out site
 
       - name: Publish site to squashed gh-pages branch

@@ -29,7 +29,7 @@ from pathlib import Path
 
 WIDTH = 128
 HEIGHT = 128
-ROTATE_SECONDS = 600  # 10 minutes
+ROTATE_SECONDS = 300  # 5 minutes
 
 
 def clamp(v: float, lo: int = 0, hi: int = 255) -> int:
@@ -174,9 +174,11 @@ def encode_png_rgb(width: int, height: int, rgb: bytearray) -> bytes:
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", idat) + chunk(b"IEND", b"")
 
 
-def scale_rgb_for_matrix(rgb: bytearray, brightness: float = 0.65, gamma: float = 1.15) -> bytearray:
-    """Apply LED-matrix brightness and gamma curve so HUB75 colors stay rich without blowing out."""
+def scale_rgb_for_matrix(rgb: bytearray, brightness: float = 1.0, gamma: float = 1.15) -> bytearray:
+    """Apply LED-matrix brightness and gamma curve (passes through 100% unmodified at 1.0)."""
     brightness = max(0.1, min(1.0, brightness))
+    if brightness >= 0.999:
+        return bytearray(rgb)
     lut = bytes(clamp(((i / 255.0) ** gamma) * 255.0 * brightness) for i in range(256))
     return bytearray(lut[b] for b in rgb)
 
@@ -462,7 +464,7 @@ def build_index_html() -> str:
 <body>
   <header>
     <h1>🎄 Christmas 128×128 Matrix</h1>
-    <p class="subtitle">Canva 128×128 pixel art rotating every 10 minutes on Pimoroni Interstate 75 W (2×2 64×64 HUB75)</p>
+    <p class="subtitle">Canva 128×128 pixel art rotating every 5 minutes (08:00–23:00) on Pimoroni Interstate 75 W (2×2 64×64 HUB75)</p>
   </header>
 
   <main class="main-card">
@@ -479,7 +481,7 @@ def build_index_html() -> str:
         <button id="btn-led" class="active" type="button">LED Dot Grid</button>
         <button id="btn-seams" type="button">2×2 Panel Seams</button>
         <button id="btn-matrix-mode" type="button">Preview Matrix Brightness</button>
-        <button id="btn-live" class="active" type="button">Live 10-Min Sync</button>
+        <button id="btn-live" class="active" type="button">Live 5-Min Sync</button>
         <a class="pill-link" href="meta.json" target="_blank">meta.json</a>
       </div>
     </div>
@@ -510,7 +512,7 @@ def build_index_html() -> str:
   </section>
 
   <footer>
-    Interstate 75 W endpoint: <code>meta.json</code> &amp; <code>frames/&lt;id&gt;_matrix.png</code> (rotates every 10 minutes)
+    Interstate 75 W endpoint: <code>meta.json</code> &amp; <code>frames/&lt;id&gt;_matrix.png</code> (rotates every 5 minutes, active 08:00–23:00)
   </footer>
 
   <script>
@@ -551,7 +553,7 @@ def build_index_html() -> str:
 
     function getClockIndex() {
       if (!currentMeta || !currentMeta.playlist || !currentMeta.playlist.length) return 0;
-      const step = currentMeta.rotate_seconds || 600;
+      const step = currentMeta.rotate_seconds || 300;
       return Math.floor(Date.now() / (step * 1000)) % currentMeta.playlist.length;
     }
 
@@ -589,7 +591,7 @@ def build_index_html() -> str:
 
     function updateCountdown() {
       if (!currentMeta) return;
-      const step = currentMeta.rotate_seconds || 600;
+      const step = currentMeta.rotate_seconds || 300;
       const rem = step - (Math.floor(Date.now() / 1000) % step);
       const mins = Math.floor(rem / 60);
       const secs = String(rem % 60).padStart(2, "0");
@@ -649,14 +651,14 @@ def main() -> int:
     parser.add_argument(
         "--brightness",
         type=float,
-        default=float(os.environ.get("MATRIX_BRIGHTNESS", "0.65")),
-        help="LED matrix brightness scale 0.1-1.0 (default: 0.65)",
+        default=float(os.environ.get("MATRIX_BRIGHTNESS", "1.0")),
+        help="LED matrix brightness scale 0.1-1.0 (default: 1.0 = 100%%)",
     )
     parser.add_argument(
         "--rotate-seconds",
         type=int,
         default=int(os.environ.get("ROTATE_SECONDS", str(ROTATE_SECONDS))),
-        help="Rotation interval in seconds (default: 600 = 10 minutes)",
+        help="Rotation interval in seconds (default: 300 = 5 minutes)",
     )
     args = parser.parse_args()
 

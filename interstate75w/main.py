@@ -3,19 +3,22 @@ Christmas 128x128 Canva Playlist Display for Pimoroni Interstate 75 W (RP2350).
 
 Upload both this file (as main.py) and your configured config.py to the Interstate 75 W
 using Thonny. On power-up it will:
-  1. Immediately display the last cached PNG from flash (if available)
-  2. Connect to Wi-Fi and fetch BASE_URL/meta.json (your Canva 128x128 playlist)
-  3. Rotate to a fresh Christmas pixel-art frame every ROTATE_INTERVAL_SECONDS
-     (default 600s = 10 minutes on the dot, 24/7, independent of GitHub cron jitter)
-  4. Periodically refresh meta.json so newly added Canva designs appear automatically
+  1. Connect to Wi-Fi and sync wall-clock time via NTP (with HTTP Date header fallback)
+  2. Keep the LED matrix active only during ACTIVE_START_HOUR..ACTIVE_END_HOUR
+     (default 08:00 to 23:00 local time) and blank it cleanly overnight
+  3. Fetch BASE_URL/meta.json (your Canva 128x128 playlist, 100% brightness by default)
+  4. Rotate to a fresh Christmas pixel-art frame every ROTATE_INTERVAL_SECONDS
+     (default 300s = 5 minutes on the dot)
+  5. Periodically refresh meta.json so newly added Canva designs appear automatically
 
 Onboard button controls:
-  - Button A: Refresh playlist and skip to the next Canva frame immediately
-  - Button B: Toggle display sleep / wake (blank screen at night)
+  - Button A: Wake display, refresh playlist, and skip to the next Canva frame immediately
+  - Button B: Toggle manual sleep / wake override (automatically resets at next 08:00 / 23:00)
 """
 
 import gc
 import json
+import machine
 import network
 import os
 import time
@@ -27,6 +30,11 @@ try:
     import rp2
 except ImportError:
     rp2 = None
+
+try:
+    import ntptime
+except ImportError:
+    ntptime = None
 
 try:
     import urequests as _urequests
@@ -50,6 +58,12 @@ CACHED_PNG = "cached.png"
 TEMP_PNG = "next.png"
 STATE_FILE = "state.json"
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+
+NTP_RESYNC_SECONDS = 21600  # Re-sync clock every 6 hours
+MONTH_MAP = {
+    "Jan": 1, "Feb": 2, "Mar": 3, "Apr": 4, "May": 5, "Jun": 6,
+    "Jul": 7, "Aug": 8, "Sep": 9, "Oct": 10, "Nov": 11, "Dec": 12,
+}
 
 
 def build_i75():
@@ -129,6 +143,7 @@ def blank_display():
     display.set_pen(PEN_BLACK)
     display.clear()
     i75.update()
+    set_status_led(0, 0, 0)
 
 
 def load_state():
@@ -145,6 +160,75 @@ def save_state(state):
             f.write(json.dumps(state))
     except OSError:
         pass
+
+
+def get_local_time_tuple():
+    offset_s = int(float(getattr(config, "TIMEZONE_OFFSET_HOURS", 0)) * 3600)
+    return time.localtime(time.time() + offset_s)
+
+
+def is_time_synced():
+    return time.localtime()[0] >= 2025
+
+
+def sync_clock_ntp(wlan):
+    """Sync the RP2350 RTC via NTP (UTC)."""
+    if ntptime is None or not wlan.isconnected():
+        return False
+    for host in ("pool.ntp.org", "time.google.com", "time.cloudflare.com"):
+        try:
+            ntptime.host = host
+            ntptime.settime()
+            tm = get_local_time_tuple()
+            print("NTP synced (%s) -> local %04d-%02d-%02d %02d:%02d:%02d" % (
+                host, tm[0], tm[1], tm[2], tm[3], tm[4], tm[5]
+            ))
+            return True
+        except Exception as exc:
+            print("NTP sync failed on", host, ":", exc)
+    return False
+
+
+def sync_clock_from_http_date(date_header):
+    """Fallback RTC sync using an HTTP Date header (e.g. 'Fri, 11 Dec 2026 11:08:00 GMT')."""
+    if not date_header:
+        return False
+    try:
+        parts = date_header.strip().split()
+        # Expected: ['Fri,', '11', 'Dec', '2026', '11:08:00', 'GMT']
+        day = int(parts[1])
+        month = MONTH_MAP.get(parts[2])
+        year = int(parts[3])
+        hh, mm, ss = [int(x) for x in parts[4].split(":")]
+        if month and year >= 2025:
+            machine.RTC().datetime((year, month, day, 0, hh, mm, ss, 0))
+            tm = get_local_time_tuple()
+            print("RTC synced from HTTP Date -> local %04d-%02d-%02d %02d:%02d:%02d" % (
+                tm[0], tm[1], tm[2], tm[3], tm[4], tm[5]
+            ))
+            return True
+    except Exception as exc:
+        print("HTTP Date parse failed:", exc)
+    return False
+
+
+def is_within_active_hours():
+    """Return True when current local hour is inside [ACTIVE_START_HOUR, ACTIVE_END_HOUR)."""
+    if not getattr(config, "ACTIVE_HOURS_ENABLED", True):
+        return True
+    if not is_time_synced():
+        # Stay active until clock is synced so a temporary boot/NTP hiccup doesn't leave screen dark
+        return True
+
+    start_h = int(getattr(config, "ACTIVE_START_HOUR", 8)) % 24
+    end_h = int(getattr(config, "ACTIVE_END_HOUR", 23)) % 24
+    hour = get_local_time_tuple()[3]
+
+    if start_h == end_h:
+        return True
+    if start_h < end_h:
+        return start_h <= hour < end_h
+    return hour >= start_h or hour < end_h
 
 
 def connect_wifi(wlan, timeout_s=25):
@@ -187,16 +271,20 @@ def connect_wifi(wlan, timeout_s=25):
 
 def _http_get_stream(url, max_redirects=3):
     current_url = url
-    headers = {"User-Agent": "Interstate75W/2.0"}
+    headers = {"User-Agent": "Interstate75W/2.1"}
 
     for _ in range(max_redirects + 1):
         gc.collect()
         if _urequests is not None:
             resp = _urequests.get(current_url, headers=headers)
             status = getattr(resp, "status_code", 200)
+            resp_headers = getattr(resp, "headers", None)
+            if not is_time_synced() and resp_headers:
+                date_hdr = resp_headers.get("Date") or resp_headers.get("date")
+                if date_hdr:
+                    sync_clock_from_http_date(date_hdr)
             if status in (301, 302, 303, 307, 308):
                 loc = None
-                resp_headers = getattr(resp, "headers", None)
                 if resp_headers:
                     loc = resp_headers.get("Location") or resp_headers.get("location")
                 resp.close()
@@ -333,6 +421,8 @@ def show_frame(wlan, meta, state, advance=False, force=False, sleeping=False):
     )
     if same_frame:
         print("Already displaying:", title)
+        if not sleeping:
+            display_png_file(CACHED_PNG)
         return state
 
     img_url = base + "/" + rel_url.lstrip("/") + "?v=" + (frame_sha or str(time.ticks_ms()))
@@ -363,52 +453,83 @@ def show_frame(wlan, meta, state, advance=False, force=False, sleeping=False):
 def main():
     wlan = network.WLAN(network.STA_IF)
     state = load_state()
-    sleeping = False
 
-    rotate_s = int(getattr(config, "ROTATE_INTERVAL_SECONDS", 600))
+    rotate_s = int(getattr(config, "ROTATE_INTERVAL_SECONDS", 300))
     refresh_s = int(getattr(config, "PLAYLIST_REFRESH_SECONDS", 1800))
     rotate_ms = rotate_s * 1000
     refresh_ms = refresh_s * 1000
+    ntp_resync_ms = NTP_RESYNC_SECONDS * 1000
 
-    # Show cached PNG immediately on boot so the matrix lights up right away
+    # Connect Wi-Fi and sync wall-clock time first so quiet hours (23:00-08:00) are respected on boot
     if file_exists(CACHED_PNG):
         try:
-            print("Displaying cached image on boot...")
             display_png_file(CACHED_PNG)
-        except Exception as exc:
-            print("Cached PNG unreadable:", exc)
+        except Exception:
             show_status_screen("XMAS 128", "Connecting WiFi...", config.WIFI_SSID)
     else:
         show_status_screen("XMAS 128", "Connecting WiFi...", config.WIFI_SSID)
 
+    if connect_wifi(wlan):
+        sync_clock_ntp(wlan)
+
     meta = fetch_playlist(wlan)
-    if meta:
-        # Start on the live clock slot if no saved index yet, otherwise advance cleanly
+    schedule_active = is_within_active_hours()
+    # manual_override: None (follow schedule), True (force awake), False (force blank)
+    manual_override = None
+    display_on = schedule_active
+
+    if not display_on:
+        print("Outside active hours (08:00-23:00) -> blanking display until morning")
+        blank_display()
+    elif meta:
         playlist = meta.get("playlist") or []
         if playlist and not state.get("frame_id"):
             state["index"] = int(meta.get("active_index", 0)) % len(playlist)
-        state = show_frame(wlan, meta, state, advance=False, force=not file_exists(CACHED_PNG), sleeping=sleeping)
-
-    if not file_exists(CACHED_PNG):
+        state = show_frame(wlan, meta, state, advance=False, force=not file_exists(CACHED_PNG), sleeping=False)
+    elif not file_exists(CACHED_PNG):
         show_status_screen("WAIT...", "Check config.py", "BASE_URL / WiFi", PEN_RED)
 
     last_rotate = time.ticks_ms()
     last_refresh = time.ticks_ms()
+    last_ntp = time.ticks_ms()
     prev_a = False
     prev_b = False
 
-    print("Running 24/7 Canva rotation loop. Rotate every", rotate_s, "s | Refresh playlist every", refresh_s, "s")
-    print("Button A = Next frame now | Button B = Sleep/Wake display")
+    start_h = int(getattr(config, "ACTIVE_START_HOUR", 8))
+    end_h = int(getattr(config, "ACTIVE_END_HOUR", 23))
+    print("Running Canva rotation loop | Rotate every", rotate_s, "s | Active %02d:00-%02d:00" % (start_h, end_h))
+    print("Button A = Next frame now | Button B = Sleep/Wake toggle")
 
     while True:
         now = time.ticks_ms()
+
+        # Check scheduled active hours (08:00 - 23:00); clear any manual override on boundary change
+        new_schedule_active = is_within_active_hours()
+        if new_schedule_active != schedule_active:
+            schedule_active = new_schedule_active
+            manual_override = None
+            if schedule_active:
+                print("Active hours started -> waking display")
+                display_on = True
+                if meta is None:
+                    meta = fetch_playlist(wlan)
+                if meta:
+                    state = show_frame(wlan, meta, state, advance=True, force=False, sleeping=False)
+                elif file_exists(CACHED_PNG):
+                    display_png_file(CACHED_PNG)
+                last_rotate = time.ticks_ms()
+            else:
+                print("Active hours ended -> blanking display until %02d:00" % start_h)
+                display_on = False
+                blank_display()
 
         btn_a = i75.switch_pressed(SWITCH_A)
         btn_b = i75.switch_pressed(SWITCH_B)
 
         if btn_a and not prev_a:
-            print("Button A pressed -> refreshing playlist & advancing frame")
-            sleeping = False
+            print("Button A pressed -> waking, refreshing playlist & advancing frame")
+            manual_override = True
+            display_on = True
             fresh_meta = fetch_playlist(wlan)
             if fresh_meta:
                 meta = fresh_meta
@@ -417,8 +538,9 @@ def main():
             last_rotate = time.ticks_ms()
 
         if btn_b and not prev_b:
-            sleeping = not sleeping
-            if sleeping:
+            display_on = not display_on
+            manual_override = display_on
+            if not display_on:
                 print("Button B pressed -> display sleeping")
                 blank_display()
             else:
@@ -427,23 +549,33 @@ def main():
                     display_png_file(CACHED_PNG)
                 else:
                     state = show_frame(wlan, meta, state, advance=False, force=True, sleeping=False)
+                last_rotate = time.ticks_ms()
 
         prev_a = btn_a
         prev_b = btn_b
 
-        # Periodically refresh meta.json to pick up any newly added Canva frames
-        if time.ticks_diff(now, last_refresh) >= refresh_ms or meta is None:
-            fresh_meta = fetch_playlist(wlan)
-            if fresh_meta:
-                meta = fresh_meta
-            last_refresh = time.ticks_ms()
+        # Periodically re-sync NTP (or retry if clock wasn't synced at boot)
+        ntp_due = (not is_time_synced() and time.ticks_diff(now, last_ntp) >= 60000) or (
+            time.ticks_diff(now, last_ntp) >= ntp_resync_ms
+        )
+        if ntp_due:
+            if connect_wifi(wlan):
+                sync_clock_ntp(wlan)
+            last_ntp = time.ticks_ms()
 
-        # Rotate to the next Canva frame every ROTATE_INTERVAL_SECONDS (exact 10 minutes!)
-        if time.ticks_diff(now, last_rotate) >= rotate_ms:
-            if meta is None:
-                meta = fetch_playlist(wlan)
-            state = show_frame(wlan, meta, state, advance=True, force=False, sleeping=sleeping)
-            last_rotate = time.ticks_ms()
+        # Only fetch/rotate frames when the display is active
+        if display_on:
+            if time.ticks_diff(now, last_refresh) >= refresh_ms or meta is None:
+                fresh_meta = fetch_playlist(wlan)
+                if fresh_meta:
+                    meta = fresh_meta
+                last_refresh = time.ticks_ms()
+
+            if time.ticks_diff(now, last_rotate) >= rotate_ms:
+                if meta is None:
+                    meta = fetch_playlist(wlan)
+                state = show_frame(wlan, meta, state, advance=True, force=False, sleeping=False)
+                last_rotate = time.ticks_ms()
 
         time.sleep(0.1)
 

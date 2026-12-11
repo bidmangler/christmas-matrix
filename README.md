@@ -1,6 +1,6 @@
 # 🎄 Christmas 128×128 LED Matrix (Canva + GitHub Pages + Pimoroni Interstate 75 W)
 
-Publishes a curated **48-design Canva 128×128 Christmas pixel-art pack** (8 hours of variety) to **GitHub Pages**, and rotates through them **every 10 minutes on the dot, 24/7** over Wi-Fi on a **Pimoroni Interstate 75 W (RP2350)** driving four **64×64 HUB75 LED matrix panels** in a **2×2 (128×128)** array.
+Publishes a curated **48-design Canva 128×128 Christmas pixel-art pack** (4 hours of variety at 5-minute intervals) to **GitHub Pages**, and rotates through them **every 5 minutes on the dot from 08:00 to 23:00** over Wi-Fi on a **Pimoroni Interstate 75 W (RP2350)** driving four **64×64 HUB75 LED matrix panels** in a **2×2 (128×128)** array.
 
 ## How It Works
 
@@ -14,14 +14,15 @@ Publishes a curated **48-design Canva 128×128 Christmas pixel-art pack** (8 hou
 
 2. **GitHub Actions & GitHub Pages (`.github/workflows/generate-and-deploy.yml`)**
    - Runs `scripts/build_site.py` (100% Python standard library — zero external dependencies) whenever you push to `main` (and hourly at `:07`).
-   - Generates both full-brightness web PNGs (`frames/<id>_web.png`) and LED-matrix-tuned PNGs (`frames/<id>_matrix.png`, scaled to 65% brightness with a gentle gamma curve for vibrant HUB75 colors and safe power draw).
-   - Publishes `meta.json` (full playlist + `rotate_seconds: 600`) and a live preview webpage (`index.html` with LED dot-grid toggle, 2×2 seam toggle, countdown timer, and Canva links) to the squashed `gh-pages` branch.
+   - Generates both full-brightness web PNGs (`frames/<id>_web.png`) and LED-matrix PNGs (`frames/<id>_matrix.png`, **100% brightness** by default, configurable via `MATRIX_BRIGHTNESS`).
+   - Publishes `meta.json` (full playlist + `rotate_seconds: 300`) and a live preview webpage (`index.html` with LED dot-grid toggle, 2×2 seam toggle, countdown timer, and Canva links) to the squashed `gh-pages` branch.
 
 3. **Pimoroni Interstate 75 W (RP2350) (`interstate75w/`)**
-   - `main.py` connects to Wi-Fi, fetches `meta.json`, and advances to the next Canva frame **every 10 minutes on its own clock** — completely immune to GitHub Actions cron jitter, 24/7 even when your laptop is off!
+   - `main.py` connects to Wi-Fi, syncs wall-clock time via NTP (with HTTP `Date` header fallback), fetches `meta.json`, and advances to the next Canva frame **every 5 minutes on its own clock**.
+   - **Active timer (08:00–23:00)**: Automatically blanks the LED panels at **23:00** and wakes back up at **08:00** (configurable via `ACTIVE_START_HOUR`, `ACTIVE_END_HOUR`, and `TIMEZONE_OFFSET_HOURS` in `config.py`).
    - Re-checks `meta.json` every 30 minutes (or whenever you press Button A) so any Canva top-ups appear automatically.
-   - **Button A**: Refresh playlist and skip to the next Christmas frame immediately.
-   - **Button B**: Toggle display sleep / wake (blank screen at night).
+   - **Button A**: Wake display, refresh playlist, and skip to the next Christmas frame immediately.
+   - **Button B**: Toggle manual sleep / wake override (automatically resets at the next 08:00 / 23:00 schedule boundary).
 
 ---
 
@@ -29,7 +30,7 @@ Publishes a curated **48-design Canva 128×128 Christmas pixel-art pack** (8 hou
 
 1. Push `main` to GitHub (the **Publish Canva Christmas 128x128 Matrix** workflow runs automatically and publishes to `gh-pages`).
 2. Confirm **Settings → Pages** is set to **Deploy from a branch → `gh-pages` / `/ (root)`**.
-3. *(Optional)* Under **Settings → Secrets and variables → Actions → Variables**, set `MATRIX_BRIGHTNESS` (default `0.65`, range `0.1`–`1.0`) or `ROTATE_SECONDS` (default `600`).
+3. *(Optional)* Under **Settings → Secrets and variables → Actions → Variables**, set `MATRIX_BRIGHTNESS` (default `1.0` = 100%, range `0.1`–`1.0`) or `ROTATE_SECONDS` (default `300` = 5 minutes).
 
 ---
 
@@ -39,6 +40,6 @@ Publishes a curated **48-design Canva 128×128 Christmas pixel-art pack** (8 hou
 
 1. Open `interstate75w/config.example.py` in **Thonny**, update `WIFI_SSID`, `WIFI_PASSWORD`, `WIFI_COUNTRY`, and `BASE_URL` (`https://YOUR_USERNAME.github.io/christmas-matrix`), and save it to the board as **`config.py`**.
 2. Open `interstate75w/main.py` in **Thonny** and save it to the board as **`main.py`**.
-3. Click **Run** (or power-cycle). It immediately shows the cached image on boot, connects to Wi-Fi, downloads your Canva frames one by one every 10 minutes, and runs 24/7!
+3. Click **Run** (or power-cycle). It connects to Wi-Fi, syncs the clock via NTP, rotates through your Canva frames every 5 minutes during **08:00–23:00**, and automatically blanks the panels overnight!
 
 *(A standalone procedural pixel-art generator is also kept in `scripts/generate_christmas_art.py` if you ever want to use it offline.)*
