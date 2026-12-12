@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Christmas 128×128 LED Matrix · Canva Pixel Art</title>
+  <style>
+    :root {
+      --bg: #080d1a;
+      --panel: #11192e;
+      --border: #233356;
+      --text: #eef4ff;
+      --muted: #93a7cc;
+      --gold: #ffd45a;
+      --green: #4de08a;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: radial-gradient(circle at top, #132247 0%, var(--bg) 60%);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 28px 16px 48px;
+    }
+    header {
+      text-align: center;
+      margin-bottom: 24px;
+    }
+    h1 {
+      margin: 0 0 6px;
+      font-size: clamp(1.5rem, 3vw, 2.2rem);
+      letter-spacing: 0.02em;
+    }
+    .subtitle {
+      color: var(--muted);
+      font-size: 0.95rem;
+      margin: 0;
+    }
+    .main-card {
+      background: rgba(17, 25, 46, 0.92);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 24px;
+      max-width: 760px;
+      width: 100%;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+    }
+    .stage-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+    }
+    .matrix-frame {
+      position: relative;
+      width: min(384px, 100%);
+      aspect-ratio: 1 / 1;
+      background: #000;
+      border-radius: 12px;
+      padding: 10px;
+      border: 2px solid #2b3c63;
+      box-shadow: 0 0 40px rgba(255, 212, 90, 0.14), inset 0 0 18px rgba(0,0,0,0.8);
+    }
+    .matrix-screen {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      border-radius: 4px;
+    }
+    #live-img {
+      width: 100%;
+      height: 100%;
+      display: block;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+    .led-grid {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+      background-image: radial-gradient(circle, transparent 48%, rgba(0, 0, 0, 0.65) 75%);
+      background-size: calc(100% / 128) calc(100% / 128);
+    }
+    .led-grid.active { opacity: 1; }
+    .panel-seams {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+    .panel-seams.active { opacity: 1; }
+    .panel-seams::before {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 0;
+      bottom: 0;
+      width: 1px;
+      background: rgba(255, 255, 255, 0.25);
+    }
+    .panel-seams::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 0;
+      right: 0;
+      height: 1px;
+      background: rgba(255, 255, 255, 0.25);
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+    }
+    button, .pill-link {
+      background: #1b2948;
+      color: var(--text);
+      border: 1px solid #334a7d;
+      border-radius: 999px;
+      padding: 7px 14px;
+      font-size: 0.85rem;
+      cursor: pointer;
+      text-decoration: none;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    button:hover, .pill-link:hover {
+      background: #253860;
+      border-color: var(--gold);
+    }
+    button.active {
+      background: #2b4475;
+      border-color: var(--gold);
+      color: var(--gold);
+    }
+    .meta-grid {
+      margin-top: 20px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+    }
+    .meta-item {
+      background: rgba(8, 13, 26, 0.6);
+      border: 1px solid #1e2d4d;
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .meta-label {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+    }
+    .meta-value {
+      margin-top: 4px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      word-break: break-word;
+    }
+    .meta-value a {
+      color: var(--gold);
+      text-decoration: none;
+    }
+    .meta-value a:hover { text-decoration: underline; }
+    .gallery-section {
+      margin-top: 28px;
+      max-width: 760px;
+      width: 100%;
+    }
+    .gallery-section h2 {
+      font-size: 1.05rem;
+      margin: 0 0 12px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
+      gap: 10px;
+    }
+    .thumb {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 6px;
+      cursor: pointer;
+      transition: transform 0.15s, border-color 0.15s;
+      text-align: center;
+    }
+    .thumb:hover {
+      transform: translateY(-2px);
+      border-color: var(--gold);
+    }
+    .thumb.current {
+      border-color: var(--gold);
+      box-shadow: 0 0 16px rgba(255, 212, 90, 0.25);
+    }
+    .thumb img {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      display: block;
+      border-radius: 4px;
+      image-rendering: pixelated;
+    }
+    .thumb span {
+      display: block;
+      margin-top: 5px;
+      font-size: 0.72rem;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    footer {
+      margin-top: 32px;
+      color: var(--muted);
+      font-size: 0.8rem;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>🎄 Christmas 128×128 Matrix</h1>
+    <p class="subtitle">Canva 128×128 pixel art rotating every 5 minutes (08:00–23:00) on Pimoroni Interstate 75 W (2×2 64×64 HUB75)</p>
+  </header>
+
+  <main class="main-card">
+    <div class="stage-wrap">
+      <div class="matrix-frame">
+        <div class="matrix-screen">
+          <img id="live-img" src="latest.png" alt="Christmas 128x128 Pixel Art" />
+          <div id="led-grid" class="led-grid active"></div>
+          <div id="panel-seams" class="panel-seams"></div>
+        </div>
+      </div>
+
+      <div class="controls">
+        <button id="btn-led" class="active" type="button">LED Dot Grid</button>
+        <button id="btn-seams" type="button">2×2 Panel Seams</button>
+        <button id="btn-matrix-mode" type="button">Preview Matrix Brightness</button>
+        <button id="btn-live" class="active" type="button">Live 5-Min Sync</button>
+        <a class="pill-link" href="meta.json" target="_blank">meta.json</a>
+      </div>
+    </div>
+
+    <div class="meta-grid">
+      <div class="meta-item">
+        <div class="meta-label">Current Scene</div>
+        <div class="meta-value" id="meta-title">Loading…</div>
+      </div>
+      <div class="meta-item">
+        <div class="meta-label">Next Rotation</div>
+        <div class="meta-value" id="meta-countdown">—</div>
+      </div>
+      <div class="meta-item">
+        <div class="meta-label">Source</div>
+        <div class="meta-value" id="meta-source">Canva Pack</div>
+      </div>
+      <div class="meta-item">
+        <div class="meta-label">Playlist</div>
+        <div class="meta-value" id="meta-count">—</div>
+      </div>
+    </div>
+  </main>
+
+  <section class="gallery-section">
+    <h2>Canva Pixel-Art Collection (click any frame to preview)</h2>
+    <div class="gallery-grid" id="gallery-grid"></div>
+  </section>
+
+  <footer>
+    Interstate 75 W endpoint: <code>meta.json</code> &amp; <code>frames/&lt;id&gt;_matrix.png</code> (rotates every 5 minutes, active 08:00–23:00)
+  </footer>
+
+  <script>
+    let useMatrixPreview = false;
+    let liveSync = true;
+    let selectedIndex = 0;
+    let currentMeta = null;
+
+    const liveImg = document.getElementById("live-img");
+    const ledGrid = document.getElementById("led-grid");
+    const panelSeams = document.getElementById("panel-seams");
+    const btnLed = document.getElementById("btn-led");
+    const btnSeams = document.getElementById("btn-seams");
+    const btnMatrix = document.getElementById("btn-matrix-mode");
+    const btnLive = document.getElementById("btn-live");
+
+    btnLed.addEventListener("click", () => {
+      ledGrid.classList.toggle("active");
+      btnLed.classList.toggle("active");
+    });
+
+    btnSeams.addEventListener("click", () => {
+      panelSeams.classList.toggle("active");
+      btnSeams.classList.toggle("active");
+    });
+
+    btnMatrix.addEventListener("click", () => {
+      useMatrixPreview = !useMatrixPreview;
+      btnMatrix.classList.toggle("active", useMatrixPreview);
+      renderSelected();
+    });
+
+    btnLive.addEventListener("click", () => {
+      liveSync = true;
+      btnLive.classList.add("active");
+      syncToClock();
+    });
+
+    function getClockIndex() {
+      if (!currentMeta || !currentMeta.playlist || !currentMeta.playlist.length) return 0;
+      const step = currentMeta.rotate_seconds || 300;
+      return Math.floor(Date.now() / (step * 1000)) % currentMeta.playlist.length;
+    }
+
+    function renderSelected() {
+      if (!currentMeta || !currentMeta.playlist || !currentMeta.playlist.length) return;
+      const item = currentMeta.playlist[selectedIndex] || currentMeta.playlist[0];
+      const url = useMatrixPreview ? item.matrix_url : item.web_url;
+      liveImg.src = url + "?v=" + encodeURIComponent(currentMeta.version || "");
+      document.getElementById("meta-title").textContent = item.title;
+
+      const srcEl = document.getElementById("meta-source");
+      if (item.canva_url) {
+        srcEl.innerHTML = '<a href="' + item.canva_url + '" target="_blank" rel="noopener">Open in Canva ↗</a>';
+      } else {
+        srcEl.textContent = "Canva Pack";
+      }
+
+      document.getElementById("meta-count").textContent =
+        (selectedIndex + 1) + " / " + currentMeta.playlist.length + " frames";
+
+      document.querySelectorAll(".thumb").forEach((el, idx) => {
+        el.classList.toggle("current", idx === selectedIndex);
+      });
+    }
+
+    function syncToClock() {
+      if (!currentMeta || !liveSync) return;
+      const idx = getClockIndex();
+      if (idx !== selectedIndex || !liveImg.dataset.loaded) {
+        selectedIndex = idx;
+        liveImg.dataset.loaded = "1";
+        renderSelected();
+      }
+    }
+
+    function updateCountdown() {
+      if (!currentMeta) return;
+      const step = currentMeta.rotate_seconds || 300;
+      const rem = step - (Math.floor(Date.now() / 1000) % step);
+      const mins = Math.floor(rem / 60);
+      const secs = String(rem % 60).padStart(2, "0");
+      document.getElementById("meta-countdown").textContent = mins + "m " + secs + "s";
+      if (liveSync) syncToClock();
+    }
+
+    async function loadMeta() {
+      try {
+        const res = await fetch("meta.json?t=" + Date.now(), { cache: "no-store" });
+        if (!res.ok) return;
+        currentMeta = await res.json();
+
+        const grid = document.getElementById("gallery-grid");
+        grid.innerHTML = "";
+        (currentMeta.playlist || []).forEach((item, idx) => {
+          const card = document.createElement("div");
+          card.className = "thumb";
+          card.title = item.title;
+          const img = document.createElement("img");
+          img.src = item.web_url;
+          img.alt = item.title;
+          const label = document.createElement("span");
+          label.textContent = item.title;
+          card.appendChild(img);
+          card.appendChild(label);
+          card.addEventListener("click", () => {
+            liveSync = false;
+            btnLive.classList.remove("active");
+            selectedIndex = idx;
+            renderSelected();
+          });
+          grid.appendChild(card);
+        });
+
+        selectedIndex = getClockIndex();
+        renderSelected();
+        updateCountdown();
+      } catch (err) {
+        console.warn("Could not load meta.json:", err);
+      }
+    }
+
+    loadMeta();
+    setInterval(updateCountdown, 1000);
+    setInterval(loadMeta, 300000);
+  </script>
+</body>
+</html>
